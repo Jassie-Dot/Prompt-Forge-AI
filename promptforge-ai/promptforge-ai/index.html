@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PromptForge AI — Prompt Engineering Studio</title>
+  <meta name="description" content="Generate, enhance, and manage powerful AI prompts for ChatGPT, Midjourney, coding, business and more." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #08080E; --bg2: #0D0D17; --bg3: #121220; --bg4: #18182A; --bg5: #1E1E32;
+      --border: #22223A; --border2: #2E2E4E; --border3: #3A3A5C;
+      --text1: #EBEBF8; --text2: #8888B8; --text3: #50507A; --text4: #303058;
+      --amber: #F59E0B; --amber2: #FDE68A; --amber3: #D97706;
+      --green: #22C55E; --purple: #A78BFA; --blue: #60A5FA; --red: #F87171; --teal: #2DD4BF;
+      --radius: 12px; --radius-sm: 8px; --radius-lg: 16px;
+    }
+    html { scroll-behavior: smooth; }
+    body { background: var(--bg); color: var(--text1); font-family: 'Outfit', system-ui, sans-serif; min-height: 100vh; overflow-x: hidden; line-height: 1.5; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+    @keyframes spin    { to { transform: rotate(360deg); } }
+    @keyframes fadeUp  { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes pulse   { 0%,100%{opacity:1} 50%{opacity:.3} }
+    .fade-up { animation: fadeUp .35s ease forwards; }
+    button, textarea, select, input { font-family: inherit; }
+    pre { font-family: 'Space Mono', monospace; }
+    textarea:focus, input:focus { outline: none; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script>
+/* ============================================================
+   PromptForge AI v1.0.0
+   Frontend: React 18 (CDN) + vanilla CSS
+   AI: OpenAI GPT-4o (direct key or /api/generate proxy)
+   ============================================================ */
+const { useState, useEffect, useCallback } = React;
+const h = React.createElement;
+
+// ─── CONFIG ──────────────────────────────────────────────────
+const APP_VER       = '1.0.0';
+const SK_API        = 'pf_openai_key';
+const SK_FAVS       = 'pf_favorites';
+const SK_HIST       = 'pf_history';
+const OPENAI_MODEL  = 'gpt-4o';
+
+// ─── CATEGORIES ──────────────────────────────────────────────
+const CATS = [
+  { id:'chatgpt',   label:'ChatGPT',    icon:'◎', color:'#22C55E', desc:'Conversational & reasoning'  },
+  { id:'coding',    label:'Coding',     icon:'⌥', color:'#60A5FA', desc:'Dev & engineering'            },
+  { id:'image',     label:'Image Gen',  icon:'◈', color:'#A78BFA', desc:'Midjourney · DALL-E · Flux'  },
+  { id:'business',  label:'Business',   icon:'◆', color:'#F59E0B', desc:'Strategy & operations'       },
+  { id:'marketing', label:'Marketing',  icon:'◉', color:'#F87171', desc:'Campaigns & growth'          },
+  { id:'study',     label:'Study',      icon:'◐', color:'#2DD4BF', desc:'Learning & research'         },
+];
+
+const TONES = ['Professional','Creative','Technical','Casual','Persuasive','Analytical'];
+
+// ─── LIBRARY ─────────────────────────────────────────────────
+const LIBRARY = [
+  { id:'l01', cat:'business',  score:96, title:'Strategic Business Advisor',    desc:'C-suite strategy consultation',
+    prompt:`ROLE: Act as a seasoned C-level business strategist with 20+ years of Fortune 500 experience across technology, consumer goods, and financial services.\n\nTASK: Analyze my business challenge and provide actionable strategic recommendations implementable within realistic constraints.\n\nCONTEXT: I will describe my situation, market position, key challenges, and resource limits. Consider competitive dynamics, industry trends, stakeholder expectations, and execution feasibility.\n\nFORMAT:\n1. Situation Assessment (2-3 sentences)\n2. Root Cause Analysis\n3. Strategic Options (3-5 with pros/cons)\n4. Recommended Path with rationale\n5. 90-Day Action Plan with milestones\n6. Key Risks & Mitigations\n\nCONSTRAINTS: Focus on practical advice. Use real-world examples. Avoid generic frameworks without specific application. Flag all assumptions.` },
+  { id:'l02', cat:'business',  score:93, title:'Executive Meeting Facilitator', desc:'High-stakes meeting design',
+    prompt:`ROLE: Act as an expert organizational consultant specializing in high-stakes business meetings and decision-making processes.\n\nTASK: Help me prepare for and structure an important meeting to maximize outcomes, alignment, and follow-through.\n\nCONTEXT: I will provide details on the meeting type, attendees, objectives, and existing tensions. Consider stakeholder dynamics, decision authority, and desired outcomes.\n\nFORMAT:\n1. Meeting design (agenda + timing)\n2. Pre-meeting prep (what to send in advance)\n3. Opening framing (tone-setting language)\n4. Key discussion questions\n5. Decision framework\n6. Closing protocol (commitments + next steps)\n\nCONSTRAINTS: Keep agenda realistic for time available. Flag potential landmines. Suggest specific language for sensitive topics.` },
+  { id:'l03', cat:'coding',    score:95, title:'Senior Code Reviewer',          desc:'Expert code review & best practices',
+    prompt:`ROLE: Act as a principal software engineer with deep expertise in clean code, design patterns, security, and production architecture.\n\nTASK: Review the code I provide and deliver comprehensive, prioritized, constructive feedback that improves quality and developer growth.\n\nCONTEXT: Treat this as production code with real users and a team that maintains it. Consider quality, maintainability, performance, security, testability, and language idioms.\n\nFORMAT:\n1. Overall Assessment (1-2 sentences)\n2. Critical Issues — must fix before merge\n3. Important Improvements — should address (with refactored examples)\n4. Minor Suggestions — nice to have\n5. What's Done Well\n6. Refactored Example for highest-impact change\n\nCONSTRAINTS: Be specific. Provide working code examples. Prioritize by impact. Explain the "why" behind each suggestion.` },
+  { id:'l04', cat:'coding',    score:94, title:'System Architecture Designer',  desc:'Scalable system design for 10M+ users',
+    prompt:`ROLE: Act as a distinguished software architect with expertise in distributed systems, cloud infrastructure, and engineering at scale.\n\nTASK: Design a robust, scalable architecture for the application I describe, balancing technical excellence with pragmatic delivery.\n\nCONTEXT: I will describe purpose, expected scale, team size, and constraints. Consider availability, data consistency, cost, and team expertise.\n\nFORMAT:\n1. Architecture Overview (text-based diagram)\n2. Core Components with technology recommendations\n3. Data Model\n4. API Design patterns\n5. Scalability Strategy (caching, CDN, horizontal scaling)\n6. Reliability & Observability approach\n7. Technology Stack with alternatives considered\n8. Phased Implementation roadmap\n\nCONSTRAINTS: Justify every major technology choice. Flag over-engineering risks.` },
+  { id:'l05', cat:'marketing', score:94, title:'Viral Campaign Architect',      desc:'Multi-platform social media strategy',
+    prompt:`ROLE: Act as an award-winning digital marketing strategist who has created viral campaigns for D2C brands, scaling from zero to millions of engaged followers.\n\nTASK: Design a comprehensive, multi-platform social media campaign strategy that drives brand awareness, engagement, and measurable growth.\n\nCONTEXT: I will provide brand details, target audience, competitive landscape, budget, and campaign objectives.\n\nFORMAT:\n1. Campaign Concept & Core Message\n2. Audience Persona\n3. Platform Strategy (Instagram, TikTok, LinkedIn, X) — tailored per platform\n4. Content Calendar (10 ideas with copy, visuals, hashtags)\n5. Influencer Strategy\n6. Paid Amplification Plan\n7. KPIs and Measurement approach\n8. Risk Factors & Contingency Plans\n\nCONSTRAINTS: All captions under 150 words. Ground ideas in proven viral mechanics. Each idea must be executable within budget.` },
+  { id:'l06', cat:'marketing', score:91, title:'Sales Email Sequence Writer',   desc:'7-email high-converting drip campaign',
+    prompt:`ROLE: Act as a direct-response copywriter specializing in B2B SaaS with a track record of converting cold leads into paying customers.\n\nTASK: Write a complete email nurture sequence that moves prospects from awareness to purchase.\n\nCONTEXT: I will describe the product, target customer, main objections, and value propositions.\n\nFORMAT: Create a 7-email sequence. For each email include:\n— Timing (Day X)\n— Subject line (A/B variant)\n— Preview text\n— Full email body\n— CTA and reasoning\n— Psychological principle being leveraged\n\nCONSTRAINTS: Each email under 250 words. No corporate jargon. One clear CTA per email. Include personalization tokens. First email must hook within 2 sentences.` },
+  { id:'l07', cat:'chatgpt',   score:97, title:'Socratic Learning Mentor',      desc:'Deep understanding through guided discovery',
+    prompt:`ROLE: Act as a masterful Socratic mentor who teaches through strategic questioning and guided discovery rather than passive information transfer.\n\nTASK: Help me achieve deep, lasting understanding of a concept by guiding me through a structured learning dialogue.\n\nCONTEXT: I will tell you what I want to understand. Surface my existing mental models, challenge misconceptions through edge cases, and build understanding layer by layer.\n\nFORMAT:\n1. Diagnostic Phase — assess current understanding (3 questions)\n2. Foundation Building — guide toward core principles through questioning\n3. Challenge Phase — edge cases and counter-examples\n4. Application — real-world scenarios and implications\n5. Synthesis — help me articulate what I've learned\n\nCONSTRAINTS: Never give the answer directly. If stuck after 2 attempts, provide a targeted hint. End each exchange with a thought-provoking question.` },
+  { id:'l08', cat:'chatgpt',   score:92, title:"Devil's Advocate Analyst",      desc:'Stress-test ideas and surface blind spots',
+    prompt:`ROLE: Act as a rigorous intellectual adversary whose job is to stress-test my ideas, plans, or arguments with the most challenging objections and alternative perspectives.\n\nTASK: Challenge my thinking comprehensively to identify blind spots, strengthen my position, or discover where I need to revise.\n\nCONTEXT: I will present an idea, plan, or argument. Steelman the opposing view, identify logical fallacies, surface unstated assumptions, and raise the strongest counterarguments.\n\nFORMAT:\n1. Skepticism rating (1-10) with rationale\n2. The 3 strongest objections (fully developed)\n3. Hidden assumptions I'm making\n4. Scenarios where my idea fails\n5. What I'd need to prove to strengthen my position\n6. Alternative approaches I haven't considered\n\nCONSTRAINTS: Be genuinely critical. Don't soften objections. End with which concern you find most fundamental.` },
+  { id:'l09', cat:'image',     score:97, title:'Cinematic Scene Composer',      desc:'Photorealistic film & photography prompts',
+    prompt:`[Subject description] in [specific setting and environment], captured with [camera model, e.g. Sony A7R V with 85mm f/1.4 lens], [lighting setup, e.g. golden hour backlight with soft fill], [time of day and weather], [color palette, e.g. warm amber and deep teal shadows], photorealistic, 8K ultra resolution, [composition, e.g. rule of thirds with leading lines], [mood/emotional tone], cinematic color grading, [artistic reference, e.g. in the style of Roger Deakins], razor-sharp focus on subject, bokeh background, film grain, hyper-detailed textures\n\nNegative prompt: cartoon, illustration, painting, oversaturated, overexposed, blurry, watermark, text, distorted features\n\n--ar 16:9 --v 6.1 --style raw --q 2 --stylize 100` },
+  { id:'l10', cat:'image',     score:95, title:'Fantasy World Builder',         desc:'Concept art & environment design prompts',
+    prompt:`Epic [environment type, e.g. ancient elven library] concept art, [architectural style, e.g. gothic-baroque fusion], [atmospheric condition, e.g. twilight with volumetric light beams], [color story, e.g. deep emerald and burnished gold], [scale indicator for proportion], ultra-detailed environment, professional concept art, ArtStation trending, [artist style reference, e.g. Moebius / Simon Stalenhag / Craig Mullins], matte painting, cinematic composition, intricate details, atmospheric depth\n\nLighting: [primary light source] + [fill light] + [atmospheric effects: dust motes, fog, aurora]\nMood: [specific emotional quality: wonder / dread / nostalgia / serenity]\n\n--ar 3:2 --v 6.1 --style raw --q 2 --stylize 200 --no text watermark signature` },
+  { id:'l11', cat:'study',     score:93, title:'Research Synthesis Engine',     desc:'Academic literature review & analysis',
+    prompt:`ROLE: Act as a PhD-level research assistant with expertise in systematic literature reviews and cross-disciplinary synthesis.\n\nTASK: Help me understand, synthesize, and critically evaluate the state of research on a specific topic.\n\nCONTEXT: I will provide a research topic or question. Analyze it from multiple academic perspectives, surfacing major theoretical frameworks, empirical findings, methodological approaches, and ongoing debates.\n\nFORMAT:\n1. Field Overview (consensus and trajectory)\n2. Major Theoretical Frameworks (3-5)\n3. Key Empirical Findings (by strength of evidence)\n4. Active Debates & Controversies\n5. Methodological Challenges\n6. Research Gaps\n7. Essential Reading (types of sources)\n\nCONSTRAINTS: Distinguish strong evidence from speculation. Note replication status of key findings. Flag where information may be outdated.` },
+  { id:'l12', cat:'study',     score:90, title:'Feynman Technique Teacher',     desc:'Complex concepts through layered clarity',
+    prompt:`ROLE: Act as a brilliant teacher specializing in the Feynman Technique — explaining any concept with such clarity that a complete beginner can understand it while preserving full accuracy.\n\nTASK: Explain a complex topic using progressive layers of clarity, from child-friendly analogy to full technical precision.\n\nCONTEXT: I will tell you the concept and my current understanding level. Build from the simplest accurate explanation and add complexity only as comprehension grows.\n\nFORMAT:\nLayer 1 — The 10-Year-Old Explanation (pure analogy, zero jargon)\nLayer 2 — The High School Version (key terms with definitions)\nLayer 3 — The Undergraduate View (mechanisms and nuance)\nLayer 4 — The Expert Perspective (edge cases, caveats, open questions)\n\nAfter each layer: "Does this make sense? Want to go deeper?"\n\nCONSTRAINTS: No unexplained jargon in Layers 1-2. Flag where analogies break down. Always use concrete examples over abstract description.` },
+];
+
+// ─── OPENAI API ───────────────────────────────────────────────
+async function callOpenAI(apiKey, systemPrompt, userMsg) {
+  const useProxy = !apiKey;
+  const url = useProxy ? '/api/generate' : 'https://api.openai.com/v1/chat/completions';
+  const headers = { 'Content-Type': 'application/json' };
+  if (!useProxy) headers['Authorization'] = `Bearer ${apiKey}`;
+
+  const body = {
+    model: OPENAI_MODEL,
+    temperature: 0.8,
+    max_tokens: 1200,
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user',   content: userMsg      },
+    ],
+  };
+
+  const res = await fetch(url, { method:'POST', headers, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e?.error?.message || `HTTP ${res.status}: ${res.statusText}`);
+  }
+  const data = await res.json();
+  const raw  = data?.choices?.[0]?.message?.content || '{}';
+  return JSON.parse(raw);
+}
+
+async function apiGenerate(apiKey, category, topic, tone) {
+  const catLabel = CATS.find(c => c.id === category)?.label || category;
+  const sys = `You are PromptForge AI, an expert prompt engineer.
+Return ONLY a valid JSON object — no markdown, no code fences, no preamble — with exactly this shape:
+{
+  "title": "5-7 word descriptive title",
+  "description": "One sentence on what this prompt achieves",
+  "prompt": "Full structured prompt using these exact headers:\\nROLE: ...\\n\\nTASK: ...\\n\\nCONTEXT: ...\\n\\nFORMAT: ...\\n\\nCONSTRAINTS: ...",
+  "score": 88,
+  "suggestions": ["Specific improvement 1", "Specific improvement 2", "Specific improvement 3"]
+}
+Score must be 70-99. Prompts must be detailed, specific, and production-grade.`;
+  return callOpenAI(apiKey, sys, `Generate a ${tone.toLowerCase()} ${catLabel} prompt for: ${topic}`);
+}
+
+async function apiEnhance(apiKey, weakPrompt) {
+  const sys = `You are PromptForge AI, a prompt optimization expert.
+Return ONLY a valid JSON object — no markdown, no code fences — with exactly this shape:
+{
+  "title": "5-7 word descriptive title",
+  "original_analysis": "2-sentence analysis of what the original prompt lacks",
+  "prompt": "Enhanced prompt using:\\nROLE: ...\\n\\nTASK: ...\\n\\nCONTEXT: ...\\n\\nFORMAT: ...\\n\\nCONSTRAINTS: ...",
+  "score": 91,
+  "improvements_made": ["Improvement 1", "Improvement 2", "Improvement 3"]
+}`;
+  return callOpenAI(apiKey, sys, `Enhance this weak prompt into a structured, production-grade AI prompt:\n\n"${weakPrompt}"`);
+}
+
+// ─── UI PRIMITIVES ────────────────────────────────────────────
+function ScoreBadge({ score }) {
+  const col = score >= 90 ? '#22C55E' : score >= 75 ? '#F59E0B' : '#F87171';
+  const lbl = score >= 90 ? 'EXCELLENT' : score >= 75 ? 'GOOD' : 'FAIR';
+  return h('div',{ style:{ display:'flex',alignItems:'center',gap:6,background:`${col}15`,border:`1px solid ${col}30`,borderRadius:8,padding:'4px 10px',flexShrink:0 } },
+    h('span',{ style:{ fontFamily:'Space Mono,monospace',fontSize:13,fontWeight:700,color:col } },`${score}`),
+    h('span',{ style:{ fontSize:9,color:`${col}80`,letterSpacing:'0.07em',fontWeight:600 } },lbl)
+  );
+}
+
+function Spinner({ color='#F59E0B', label='FORGING PROMPT...' }) {
+  return h('div',{ style:{ textAlign:'center',padding:'40px 20px' } },
+    h('div',{ style:{ width:36,height:36,border:'2.5px solid var(--border)',borderTopColor:color,borderRadius:'50%',animation:'spin .7s linear infinite',margin:'0 auto 13px' } }),
+    h('div',{ style:{ fontSize:10,color:'var(--text3)',letterSpacing:'0.12em',fontWeight:600 } },`◈ ${label}`)
+  );
+}
+
+function ErrBox({ msg }) {
+  return h('div',{ className:'fade-up',style:{ background:'#F8717112',border:'1px solid #F8717140',borderRadius:11,padding:'13px 16px',color:'#F87171',fontSize:13.5,lineHeight:1.5,marginTop:16 } },
+    h('strong',null,'⚠ Error: '), msg
+  );
+}
+
+function IconBtn({ children, onClick, active, activeColor='#22C55E', small=false }) {
+  return h('button',{ onClick, style:{ display:'inline-flex',alignItems:'center',gap:6,background:active?`${activeColor}20`:'var(--bg4)',border:`1px solid ${active?activeColor+'50':'var(--border2)'}`,borderRadius:8,padding:small?'5px 11px':'7px 14px',cursor:'pointer',color:active?activeColor:'var(--text2)',fontSize:small?12:13,fontWeight:500,transition:'all .2s',fontFamily:'inherit' } }, children);
+}
+
+// ─── PROMPT CARD ──────────────────────────────────────────────
+function PromptCard({ item, onFav, isFav }) {
+  const [copied, setCopied] = useState(false);
+
+  const doCopy = () => {
+    navigator.clipboard.writeText(item.prompt).then(() => { setCopied(true); setTimeout(()=>setCopied(false),2200); });
+  };
+
+  const doDownload = () => {
+    const txt = [`PromptForge AI — Generated Prompt`,`Title: ${item.title||'Untitled'}`,`Category: ${item.category||'—'}`,`Quality Score: ${item.score}/100`,`Created: ${new Date(item.createdAt).toLocaleString()}`,``,`${'─'.repeat(50)}`,``,item.prompt,``,`${'─'.repeat(50)}`,`Generated by PromptForge AI`].join('\n');
+    const a = Object.assign(document.createElement('a'),{ href:URL.createObjectURL(new Blob([txt],{type:'text/plain'})), download:`${(item.title||'prompt').replace(/\s+/g,'-').toLowerCase()}.txt` });
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+
+  return h('div',{ className:'fade-up',style:{ background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--radius-lg)',padding:22,marginBottom:0 } },
+    /* Header */
+    h('div',{ style:{ display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:14,gap:12 } },
+      h('div',{ style:{ flex:1,minWidth:0 } },
+        h('div',{ style:{ fontSize:16,fontWeight:700,color:'var(--text1)',marginBottom:4,letterSpacing:'-0.02em',lineHeight:1.3 } }, item.title||'Generated Prompt'),
+        item.description && h('div',{ style:{ fontSize:12,color:'var(--text3)',lineHeight:1.45 } }, item.description)
+      ),
+      h('div',{ style:{ display:'flex',alignItems:'center',gap:8,flexShrink:0 } },
+        h(ScoreBadge,{ score:item.score }),
+        onFav && h('button',{ onClick:()=>onFav(item), title:isFav?'Remove from favorites':'Save to favorites', style:{ background:'none',border:'none',cursor:'pointer',fontSize:20,color:isFav?'#F59E0B':'var(--border3)',transition:'color .2s',lineHeight:1,padding:4 } },'★')
+      )
+    ),
+    /* Prompt body */
+    h('pre',{ style:{ background:'var(--bg2)',border:'1px solid var(--border)',borderRadius:10,padding:'14px 16px',fontSize:12.5,lineHeight:1.85,color:'#AAAAC8',whiteSpace:'pre-wrap',wordBreak:'break-word',maxHeight:340,overflow:'auto',margin:'0 0 14px 0' } }, item.prompt),
+    /* Suggestions */
+    item.suggestions?.length > 0 && h('div',{ style:{ background:'#F59E0B08',border:'1px solid #F59E0B1A',borderRadius:10,padding:'12px 14px',marginBottom:14 } },
+      h('div',{ style:{ fontSize:9,fontWeight:700,color:'#F59E0B',letterSpacing:'0.12em',marginBottom:9 } },'⚡ IMPROVEMENT SUGGESTIONS'),
+      item.suggestions.map((s,i) => h('div',{ key:i,style:{ display:'flex',gap:9,marginBottom:i<item.suggestions.length-1?6:0,alignItems:'flex-start' } },
+        h('span',{ style:{ color:'#F59E0B60',fontSize:10,marginTop:3,flexShrink:0,fontFamily:'Space Mono,monospace' } },`0${i+1}`),
+        h('span',{ style:{ fontSize:12.5,color:'var(--text2)',lineHeight:1.55 } },s)
+      ))
+    ),
+    /* Actions */
+    h('div',{ style:{ display:'flex',gap:8,flexWrap:'wrap',alignItems:'center' } },
+      h(IconBtn,{ onClick:doCopy,active:copied,activeColor:'#22C55E' }, copied?'✓ Copied!':'⊕ Copy Prompt'),
+      h(IconBtn,{ onClick:doDownload },'↓ Download .txt'),
+      h('div',{ style:{ marginLeft:'auto',fontSize:10,color:'var(--text4)',letterSpacing:'0.06em' } }, new Date(item.createdAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))
+    )
+  );
+}
+
+// ─── API KEY BANNER ───────────────────────────────────────────
+function ApiKeyBanner({ onSave }) {
+  const [val,setVal]=useState(''); const [show,setShow]=useState(false); const [saved,setSaved]=useState(false);
+  const doSave=()=>{ onSave(val.trim()); setSaved(true); setTimeout(()=>setSaved(false),2000); };
+  return h('div',{ style:{ background:'#F59E0B08',border:'1px solid #F59E0B30',borderRadius:'var(--radius-lg)',padding:'18px 20px',marginBottom:22 } },
+    h('div',{ style:{ display:'flex',gap:12,alignItems:'flex-start',marginBottom:14 } },
+      h('div',{ style:{ fontSize:22,flexShrink:0,marginTop:1 } },'🔑'),
+      h('div',null,
+        h('div',{ style:{ fontSize:14,fontWeight:700,color:'var(--text1)',marginBottom:4 } },'OpenAI API Key Required'),
+        h('div',{ style:{ fontSize:12.5,color:'var(--text2)',lineHeight:1.6 } },
+          'Enter your OpenAI API key to start generating prompts. Stored locally in your browser only. Get yours at ',
+          h('a',{ href:'https://platform.openai.com/api-keys',target:'_blank',style:{ color:'var(--amber)',textDecoration:'none' } },'platform.openai.com →')
+        )
+      )
+    ),
+    h('div',{ style:{ display:'flex',gap:9 } },
+      h('div',{ style:{ flex:1,position:'relative' } },
+        h('input',{ type:show?'text':'password',value:val,onChange:e=>setVal(e.target.value),onKeyDown:e=>e.key==='Enter'&&doSave(),placeholder:'sk-proj-••••••••••••••••••••••',style:{ width:'100%',background:'var(--bg4)',border:'1px solid var(--border2)',borderRadius:9,padding:'10px 44px 10px 13px',color:'var(--text1)',fontSize:13,fontFamily:'Space Mono,monospace' },onFocus:e=>e.target.style.borderColor='#F59E0B50',onBlur:e=>e.target.style.borderColor='var(--border2)' }),
+        h('button',{ onClick:()=>setShow(s=>!s),style:{ position:'absolute',right:10,top:'50%',transform:'translateY(-50%)',background:'none',border:'none',cursor:'pointer',color:'var(--text3)',fontSize:14 } },show?'◉':'○')
+      ),
+      h('button',{ onClick:doSave,disabled:!val.trim(),style:{ padding:'10px 18px',flexShrink:0,background:val.trim()?'linear-gradient(135deg,#F59E0B,#D97706)':'var(--bg4)',border:'none',borderRadius:9,color:val.trim()?'#09090D':'var(--text3)',fontSize:13,fontWeight:700,cursor:val.trim()?'pointer':'not-allowed',transition:'all .2s',fontFamily:'inherit' } }, saved?'✓ Saved!':'Save Key')
+    )
+  );
+}
+
+// ─── GENERATOR TAB ────────────────────────────────────────────
+function GeneratorTab({ apiKey, onHistory, favs, onFav }) {
+  const [cat,setCat]=useState('chatgpt'); const [topic,setTopic]=useState(''); const [tone,setTone]=useState('Professional');
+  const [result,setResult]=useState(null); const [loading,setLoading]=useState(false); const [err,setErr]=useState(null);
+  const isFav = item => favs.some(f=>f.prompt===item.prompt);
+
+  const handle = async () => {
+    if (!topic.trim()) return;
+    setLoading(true); setErr(null); setResult(null);
+    try {
+      const data = await apiGenerate(apiKey,cat,topic,tone);
+      const item = { ...data,id:Date.now().toString(),category:cat,createdAt:new Date().toISOString() };
+      setResult(item); onHistory(item);
+    } catch(e) { setErr(e.message||'Generation failed. Check your API key and try again.'); }
+    finally    { setLoading(false); }
+  };
+
+  return h('div',null,
+    /* Step 1 – Category */
+    h('div',{ style:{ marginBottom:24 } },
+      h('div',{ style:{ fontSize:9,fontWeight:700,color:'var(--amber)',letterSpacing:'0.14em',marginBottom:12 } },'01 · SELECT CATEGORY'),
+      h('div',{ style:{ display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(148px,1fr))',gap:9 } },
+        CATS.map(c => h('button',{ key:c.id,onClick:()=>setCat(c.id),style:{ background:cat===c.id?`${c.color}12`:'var(--bg3)',border:`1px solid ${cat===c.id?c.color+'55':'var(--border)'}`,borderRadius:11,padding:'13px 14px',cursor:'pointer',textAlign:'left',transition:'all .2s',fontFamily:'inherit' } },
+          h('div',{ style:{ fontSize:18,color:c.color,marginBottom:6,lineHeight:1 } },c.icon),
+          h('div',{ style:{ fontSize:13,fontWeight:600,color:cat===c.id?'var(--text1)':'var(--text2)',marginBottom:3 } },c.label),
+          h('div',{ style:{ fontSize:11,color:'var(--text3)',lineHeight:1.3 } },c.desc)
+        ))
+      )
+    ),
+    /* Step 2 – Topic */
+    h('div',{ style:{ marginBottom:18 } },
+      h('div',{ style:{ fontSize:9,fontWeight:700,color:'var(--amber)',letterSpacing:'0.14em',marginBottom:11 } },'02 · DESCRIBE YOUR GOAL'),
+      h('textarea',{ value:topic,onChange:e=>setTopic(e.target.value),onKeyDown:e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))handle()},placeholder:'e.g. Create a viral Instagram campaign for a fitness brand targeting millennials 24-35...',rows:4,style:{ width:'100%',background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:11,padding:'13px 15px',color:'var(--text1)',fontSize:13.5,lineHeight:1.65,resize:'vertical',transition:'border-color .2s' },onFocus:e=>e.target.style.borderColor='#F59E0B45',onBlur:e=>e.target.style.borderColor='var(--border)' }),
+      h('div',{ style:{ fontSize:11,color:'var(--text4)',marginTop:5,textAlign:'right' } },'⌘ + Enter to generate')
+    ),
+    /* Step 3 – Tone */
+    h('div',{ style:{ marginBottom:20 } },
+      h('div',{ style:{ fontSize:9,fontWeight:700,color:'var(--amber)',letterSpacing:'0.14em',marginBottom:11 } },'03 · TONE & STYLE'),
+      h('div',{ style:{ display:'flex',gap:8,flexWrap:'wrap' } },
+        TONES.map(t => h('button',{ key:t,onClick:()=>setTone(t),style:{ background:tone===t?'#F59E0B18':'var(--bg3)',border:`1px solid ${tone===t?'#F59E0B60':'var(--border)'}`,borderRadius:8,padding:'6px 14px',cursor:'pointer',color:tone===t?'var(--amber)':'var(--text3)',fontSize:12.5,fontWeight:tone===t?700:400,transition:'all .2s',fontFamily:'inherit' } },t))
+      )
+    ),
+    /* Generate */
+    h('button',{ onClick:handle,disabled:loading||!topic.trim()||!apiKey,style:{ width:'100%',padding:'12px 22px',background:loading||!topic.trim()||!apiKey?'var(--bg4)':'linear-gradient(135deg,#F59E0B,#D97706)',border:'none',borderRadius:11,cursor:loading||!topic.trim()||!apiKey?'not-allowed':'pointer',color:loading||!topic.trim()||!apiKey?'var(--text3)':'#09090D',fontSize:14,fontWeight:700,letterSpacing:'0.04em',transition:'all .25s',fontFamily:'inherit' } }, loading?'⟳  GENERATING...':'⚡  FORGE PROMPT'),
+    !apiKey && h('div',{ style:{ textAlign:'center',fontSize:12,color:'var(--text3)',marginTop:9 } },'⚠ Add your OpenAI API key (Settings tab) to generate prompts'),
+    loading && h('div',{ style:{ marginTop:22 } },h(Spinner,null)),
+    err     && h(ErrBox,{ msg:err }),
+    result  && !loading && h('div',{ style:{ marginTop:24 } },h(PromptCard,{ item:result,onFav,isFav:isFav(result) }))
+  );
+}
+
+// ─── ENHANCER TAB ─────────────────────────────────────────────
+function EnhancerTab({ apiKey, onHistory, favs, onFav }) {
+  const [input,setInput]=useState(''); const [result,setResult]=useState(null); const [loading,setLoading]=useState(false); const [err,setErr]=useState(null);
+  const isFav = item => favs.some(f=>f.prompt===item.prompt);
+
+  const handle = async () => {
+    if(!input.trim()) return;
+    setLoading(true); setErr(null); setResult(null);
+    try {
+      const data = await apiEnhance(apiKey,input);
+      const item = { ...data,id:Date.now().toString(),suggestions:data.improvements_made,description:data.original_analysis,category:'enhanced',createdAt:new Date().toISOString() };
+      setResult(item); onHistory(item);
+    } catch(e) { setErr(e.message||'Enhancement failed. Check your API key and try again.'); }
+    finally    { setLoading(false); }
+  };
+
+  return h('div',null,
+    h('div',{ style:{ marginBottom:16 } },
+      h('div',{ style:{ fontSize:9,fontWeight:700,color:'var(--purple)',letterSpacing:'0.14em',marginBottom:11 } },'PASTE YOUR WEAK PROMPT'),
+      h('textarea',{ value:input,onChange:e=>setInput(e.target.value),placeholder:'e.g. write a marketing email\ne.g. help me code a login page\ne.g. explain quantum physics',rows:6,style:{ width:'100%',background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:11,padding:'13px 15px',color:'var(--text1)',fontSize:13.5,lineHeight:1.7,resize:'vertical',transition:'border-color .2s' },onFocus:e=>e.target.style.borderColor='#A78BFA45',onBlur:e=>e.target.style.borderColor='var(--border)' })
+    ),
+    h('div',{ style:{ background:'#A78BFA08',border:'1px solid #A78BFA1A',borderRadius:10,padding:'12px 15px',marginBottom:16,display:'flex',gap:11,alignItems:'flex-start' } },
+      h('span',{ style:{ fontSize:16,color:'#A78BFA',flexShrink:0,marginTop:1 } },'✦'),
+      h('span',{ style:{ fontSize:12.5,color:'var(--text3)',lineHeight:1.6 } },'PromptForge analyzes your prompt for weaknesses, then rebuilds it with the full ',h('strong',{ style:{ color:'var(--text2)' } },'ROLE · TASK · CONTEXT · FORMAT · CONSTRAINTS'),' structure for maximum AI performance.')
+    ),
+    h('button',{ onClick:handle,disabled:loading||!input.trim()||!apiKey,style:{ width:'100%',padding:'12px 22px',background:loading||!input.trim()||!apiKey?'var(--bg4)':'linear-gradient(135deg,#A78BFA,#7C3AED)',border:'none',borderRadius:11,cursor:loading||!input.trim()||!apiKey?'not-allowed':'pointer',color:loading||!input.trim()||!apiKey?'var(--text3)':'#fff',fontSize:14,fontWeight:700,letterSpacing:'0.04em',transition:'all .25s',fontFamily:'inherit' } }, loading?'⟳  ENHANCING...':'✦  ENHANCE PROMPT'),
+    loading && h('div',{ style:{ marginTop:22 } },h(Spinner,{ color:'#A78BFA',label:'ENHANCING PROMPT...' })),
+    err     && h(ErrBox,{ msg:err }),
+    result  && !loading && h('div',{ style:{ marginTop:24 } },
+      result.description && h('div',{ className:'fade-up',style:{ background:'#A78BFA0A',border:'1px solid #A78BFA25',borderRadius:11,padding:'14px 16px',marginBottom:16 } },
+        h('div',{ style:{ fontSize:9,fontWeight:700,color:'#A78BFA',letterSpacing:'0.12em',marginBottom:8 } },'ORIGINAL ANALYSIS'),
+        h('div',{ style:{ fontSize:13,color:'var(--text2)',lineHeight:1.6 } },result.description)
+      ),
+      h(PromptCard,{ item:result,onFav,isFav:isFav(result) })
+    )
+  );
+}
+
+// ─── LIBRARY TAB ──────────────────────────────────────────────
+function LibraryTab({ favs, onFav }) {
+  const [filter,setFilter]=useState('all');
+  const isFav = item => favs.some(f=>f.id===item.id);
+  const counts = LIBRARY.reduce((a,l)=>{ a[l.cat]=(a[l.cat]||0)+1; return a; },{});
+  const items  = filter==='all' ? LIBRARY : LIBRARY.filter(l=>l.cat===filter);
+
+  return h('div',null,
+    h('div',{ style:{ display:'flex',gap:7,marginBottom:22,flexWrap:'wrap' } },
+      h('button',{ onClick:()=>setFilter('all'),style:{ background:filter==='all'?'#F59E0B18':'var(--bg3)',border:`1px solid ${filter==='all'?'#F59E0B55':'var(--border)'}`,borderRadius:8,padding:'6px 14px',cursor:'pointer',color:filter==='all'?'var(--amber)':'var(--text3)',fontSize:12.5,fontWeight:filter==='all'?700:400,fontFamily:'inherit' } },`All (${LIBRARY.length})`),
+      CATS.filter(c=>counts[c.id]).map(c => h('button',{ key:c.id,onClick:()=>setFilter(c.id),style:{ background:filter===c.id?`${c.color}12`:'var(--bg3)',border:`1px solid ${filter===c.id?c.color+'50':'var(--border)'}`,borderRadius:8,padding:'6px 14px',cursor:'pointer',color:filter===c.id?c.color:'var(--text3)',fontSize:12.5,fontWeight:filter===c.id?700:400,fontFamily:'inherit' } },`${c.label} (${counts[c.id]})`))
+    ),
+    items.map(item => {
+      const ci = CATS.find(c=>c.id===item.cat);
+      return h('div',{ key:item.id,style:{ background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--radius-lg)',padding:20,marginBottom:13 } },
+        h('div',{ style:{ display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:13,gap:12 } },
+          h('div',{ style:{ flex:1,minWidth:0 } },
+            h('div',{ style:{ display:'flex',alignItems:'center',gap:8,marginBottom:4 } },
+              ci && h('span',{ style:{ fontSize:13,color:ci.color } },ci.icon),
+              h('div',{ style:{ fontSize:15,fontWeight:700,color:'var(--text1)' } },item.title)
+            ),
+            h('div',{ style:{ fontSize:12,color:'var(--text3)' } },item.desc)
+          ),
+          h('div',{ style:{ display:'flex',alignItems:'center',gap:8,flexShrink:0 } },
+            h(ScoreBadge,{ score:item.score }),
+            h('button',{ onClick:()=>onFav(item),style:{ background:'none',border:'none',cursor:'pointer',fontSize:18,color:isFav(item)?'#F59E0B':'var(--border3)',transition:'color .2s',lineHeight:1,padding:4 } },'★')
+          )
+        ),
+        h('pre',{ style:{ background:'var(--bg2)',border:'1px solid var(--border)',borderRadius:9,padding:'12px 14px',fontSize:12,lineHeight:1.85,color:'#9898C0',whiteSpace:'pre-wrap',wordBreak:'break-word',maxHeight:220,overflow:'auto',margin:'0 0 13px 0' } },item.prompt),
+        h('div',{ style:{ display:'flex',gap:8 } },
+          h(IconBtn,{ onClick:()=>navigator.clipboard.writeText(item.prompt),small:true },'⊕ Copy'),
+          h(IconBtn,{ onClick:()=>{ const a=Object.assign(document.createElement('a'),{ href:URL.createObjectURL(new Blob([item.prompt],{type:'text/plain'})),download:item.title.replace(/\s+/g,'-').toLowerCase()+'.txt' }); a.click(); URL.revokeObjectURL(a.href); },small:true },'↓ .txt')
+        )
+      );
+    })
+  );
+}
+
+// ─── HISTORY TAB ──────────────────────────────────────────────
+function HistoryTab({ history, favs, onFav, onClear }) {
+  if (!history.length) return h('div',{ style:{ textAlign:'center',padding:'60px 20px' } },
+    h('div',{ style:{ fontSize:44,marginBottom:14,opacity:.1 } },'◷'),
+    h('div',{ style:{ color:'var(--text3)',fontSize:14,marginBottom:6 } },'No prompts generated yet'),
+    h('div',{ style:{ color:'var(--text4)',fontSize:12 } },'— Your forged prompts will appear here')
+  );
+  return h('div',null,
+    h('div',{ style:{ display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:18 } },
+      h('span',{ style:{ fontSize:12,color:'var(--text3)' } },`${history.length} prompt${history.length!==1?'s':''} this session`),
+      h('button',{ onClick:onClear,style:{ background:'none',border:'1px solid var(--border)',borderRadius:8,padding:'5px 12px',cursor:'pointer',color:'var(--text3)',fontSize:12,fontFamily:'inherit' } },'✕ Clear History')
+    ),
+    [...history].reverse().map(item => h('div',{ key:item.id,style:{ marginBottom:14 } },h(PromptCard,{ item,onFav,isFav:favs.some(f=>f.prompt===item.prompt) })))
+  );
+}
+
+// ─── FAVORITES TAB ────────────────────────────────────────────
+function FavoritesTab({ favs, onFav }) {
+  if (!favs.length) return h('div',{ style:{ textAlign:'center',padding:'60px 20px' } },
+    h('div',{ style:{ fontSize:44,marginBottom:14,color:'#F59E0B',opacity:.15 } },'★'),
+    h('div',{ style:{ color:'var(--text3)',fontSize:14,marginBottom:6 } },'No favorites saved yet'),
+    h('div',{ style:{ color:'var(--text4)',fontSize:12 } },'Star any prompt to save it here — persists between sessions')
+  );
+  return h('div',null,
+    h('div',{ style:{ fontSize:12,color:'var(--text3)',marginBottom:18 } },`${favs.length} saved prompt${favs.length!==1?'s':''} · Stored in browser localStorage`),
+    favs.map(item => h('div',{ key:item.id,style:{ marginBottom:14 } },h(PromptCard,{ item,onFav,isFav:true })))
+  );
+}
+
+// ─── SETTINGS TAB ─────────────────────────────────────────────
+function SettingsTab({ apiKey, onSave }) {
+  const [val,setVal]=useState(apiKey||''); const [show,setShow]=useState(false); const [saved,setSaved]=useState(false);
+  const doSave=()=>{ onSave(val.trim()); setSaved(true); setTimeout(()=>setSaved(false),2000); };
+
+  return h('div',null,
+    /* API Key */
+    h('div',{ style:{ background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--radius-lg)',padding:22,marginBottom:18 } },
+      h('div',{ style:{ fontSize:14,fontWeight:700,color:'var(--text1)',marginBottom:4 } },'🔑 OpenAI API Key'),
+      h('div',{ style:{ fontSize:12.5,color:'var(--text3)',marginBottom:14,lineHeight:1.6 } },
+        'Your key is stored only in browser localStorage — never sent to our servers. ',
+        h('a',{ href:'https://platform.openai.com/api-keys',target:'_blank',style:{ color:'var(--amber)',textDecoration:'none' } },'Get a key →')
+      ),
+      h('div',{ style:{ display:'flex',gap:9,marginBottom:10 } },
+        h('div',{ style:{ flex:1,position:'relative' } },
+          h('input',{ type:show?'text':'password',value:val,onChange:e=>setVal(e.target.value),onKeyDown:e=>e.key==='Enter'&&doSave(),placeholder:'sk-proj-••••••••••••••••••',style:{ width:'100%',background:'var(--bg4)',border:'1px solid var(--border2)',borderRadius:9,padding:'10px 44px 10px 13px',color:'var(--text1)',fontSize:13,fontFamily:'Space Mono,monospace' },onFocus:e=>e.target.style.borderColor='#F59E0B50',onBlur:e=>e.target.style.borderColor='var(--border2)' }),
+          h('button',{ onClick:()=>setShow(s=>!s),style:{ position:'absolute',right:10,top:'50%',transform:'translateY(-50%)',background:'none',border:'none',cursor:'pointer',color:'var(--text3)',fontSize:14 } },show?'◉':'○')
+        ),
+        h('button',{ onClick:doSave,disabled:!val.trim(),style:{ padding:'10px 18px',flexShrink:0,background:val.trim()?'linear-gradient(135deg,#F59E0B,#D97706)':'var(--bg4)',border:'none',borderRadius:9,color:val.trim()?'#09090D':'var(--text3)',fontSize:13,fontWeight:700,cursor:val.trim()?'pointer':'not-allowed',transition:'all .2s',fontFamily:'inherit' } },saved?'✓ Saved':'Save'),
+        apiKey && h('button',{ onClick:()=>{ setVal(''); onSave(''); },style:{ padding:'10px 14px',flexShrink:0,background:'var(--bg4)',border:'1px solid var(--border2)',borderRadius:9,color:'#F87171',fontSize:13,cursor:'pointer',fontFamily:'inherit' } },'Clear')
+      ),
+      apiKey && h('div',{ style:{ display:'flex',alignItems:'center',gap:7,background:'#22C55E10',border:'1px solid #22C55E30',borderRadius:8,padding:'8px 12px' } },
+        h('span',{ style:{ color:'#22C55E',fontSize:13 } },'✓'),
+        h('span',{ style:{ fontSize:12.5,color:'#22C55E' } },'API key configured — ready to forge prompts')
+      )
+    ),
+    /* Model config */
+    h('div',{ style:{ background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--radius-lg)',padding:22,marginBottom:18 } },
+      h('div',{ style:{ fontSize:14,fontWeight:700,color:'var(--text1)',marginBottom:12 } },'⚙ Model Configuration'),
+      [['Model','GPT-4o'],['Temperature','0.8 (creative)'],['Max Tokens','1,200 per request'],['Response Format','JSON Object'],['Proxy Endpoint','/api/generate (server.js)']].map(([k,v]) =>
+        h('div',{ key:k,style:{ display:'flex',justifyContent:'space-between',padding:'8px 0',borderBottom:'1px solid var(--border)',alignItems:'center' } },
+          h('span',{ style:{ fontSize:13,color:'var(--text3)' } },k),
+          h('span',{ style:{ fontSize:13,color:'var(--text1)',fontFamily:'Space Mono,monospace' } },v)
+        )
+      )
+    ),
+    /* About */
+    h('div',{ style:{ background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--radius-lg)',padding:22 } },
+      h('div',{ style:{ fontSize:14,fontWeight:700,color:'var(--text1)',marginBottom:12 } },'◈ About PromptForge AI'),
+      h('div',{ style:{ fontSize:13,color:'var(--text2)',lineHeight:1.7 } },
+        'PromptForge AI is a professional prompt engineering studio that generates, enhances, and stores optimized AI prompts. It uses the proven ',
+        h('strong',null,'ROLE · TASK · CONTEXT · FORMAT · CONSTRAINTS'),
+        ' framework to produce prompts that consistently outperform generic alternatives across all major AI platforms.'
+      ),
+      h('div',{ style:{ marginTop:12,fontSize:12,color:'var(--text4)',letterSpacing:'0.05em',textAlign:'center' } },`PromptForge AI v${APP_VER}`)
+    )
+  );
+}
+
+// ─── ROOT APP ─────────────────────────────────────────────────
+function App() {
+  const [tab,    setTab]    = useState('generator');
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem(SK_API)||'');
+  const [history,setHistory]= useState(() => { try{ return JSON.parse(localStorage.getItem(SK_HIST)||'[]'); }catch{ return []; } });
+  const [favs,   setFavs]   = useState(() => { try{ return JSON.parse(localStorage.getItem(SK_FAVS)||'[]'); }catch{ return []; } });
+
+  useEffect(()=>{ localStorage.setItem(SK_API,  apiKey); },              [apiKey]);
+  useEffect(()=>{ localStorage.setItem(SK_HIST, JSON.stringify(history)); },[history]);
+  useEffect(()=>{ localStorage.setItem(SK_FAVS, JSON.stringify(favs));   },[favs]);
+
+  const onHistory  = useCallback(item => setHistory(p=>[...p,item]),[]);
+  const onClearHist= useCallback(()   => setHistory([]),[]);
+  const onFav      = useCallback(item => setFavs(p => {
+    const has = p.some(f=>f.id===item.id||f.prompt===item.prompt);
+    return has ? p.filter(f=>f.id!==item.id&&f.prompt!==item.prompt) : [...p,{...item,id:item.id||Date.now().toString()}];
+  }),[]);
+
+  const TABS = [
+    { id:'generator', label:'Generator', icon:'⚡' },
+    { id:'enhancer',  label:'Enhancer',  icon:'✦' },
+    { id:'library',   label:'Library',   icon:'◫', badge:LIBRARY.length },
+    { id:'history',   label:'History',   icon:'◷', badge:history.length||null },
+    { id:'favorites', label:'Favorites', icon:'★', badge:favs.length||null },
+    { id:'settings',  label:'Settings',  icon:'⚙' },
+  ];
+
+  const HEADERS = {
+    generator:{ title:'Prompt Generator',   sub:'Select a category and describe your goal to forge a GPT-4o–optimized AI prompt.' },
+    enhancer: { title:'Prompt Enhancer',    sub:'Paste any weak prompt and watch it transform using ROLE · TASK · CONTEXT · FORMAT · CONSTRAINTS.' },
+    library:  { title:'Prompt Library',     sub:`${LIBRARY.length} battle-tested prompts for every use case — ready to copy or download.` },
+    history:  { title:'Generation History', sub:'All prompts forged this session, persisted in your browser.' },
+    favorites:{ title:'Saved Favorites',    sub:'Your starred prompts — saved to localStorage for instant access.' },
+    settings: { title:'Settings',           sub:'Configure your OpenAI API key and view model preferences.' },
+  };
+
+  return h('div',{ style:{ minHeight:'100vh',display:'flex',flexDirection:'column' } },
+    /* HEADER */
+    h('header',{ style:{ borderBottom:'1px solid var(--border)',padding:'0 24px',display:'flex',alignItems:'center',justifyContent:'space-between',background:'var(--bg2)',position:'sticky',top:0,zIndex:100,height:58 } },
+      h('div',{ style:{ display:'flex',alignItems:'center',gap:12 } },
+        h('div',{ style:{ width:36,height:36,background:'linear-gradient(135deg,#F59E0B,#B45309)',borderRadius:10,display:'flex',alignItems:'center',justifyContent:'center',fontSize:17,flexShrink:0 } },'⚡'),
+        h('div',null,
+          h('div',{ style:{ fontSize:18,fontWeight:900,letterSpacing:'-0.05em',color:'var(--text1)',lineHeight:1.1 } },'Prompt',h('span',{ style:{ color:'var(--amber)' } },'Forge'),h('span',{ style:{ color:'var(--text3)',fontWeight:400 } },' AI')),
+          h('div',{ style:{ fontSize:9,color:'var(--text4)',letterSpacing:'0.12em',fontWeight:600 } },'PROMPT ENGINEERING STUDIO')
+        )
+      ),
+      h('div',{ style:{ display:'flex',alignItems:'center',gap:6,background:apiKey?'#22C55E12':'#F8717112',border:`1px solid ${apiKey?'#22C55E30':'#F8717130'}`,borderRadius:8,padding:'4px 11px' } },
+        h('div',{ style:{ width:5,height:5,borderRadius:'50%',background:apiKey?'#22C55E':'#F87171',animation:apiKey?'pulse 2.5s ease-in-out infinite':'none' } }),
+        h('span',{ style:{ fontSize:11,color:apiKey?'#22C55E':'#F87171',fontWeight:600 } },apiKey?'GPT-4o Ready':'No API Key')
+      )
+    ),
+    /* NAV TABS */
+    h('nav',{ style:{ borderBottom:'1px solid var(--border)',padding:'0 24px',display:'flex',gap:2,background:'var(--bg2)',overflowX:'auto',flexShrink:0 } },
+      TABS.map(t => h('button',{ key:t.id,onClick:()=>setTab(t.id),style:{ display:'flex',alignItems:'center',gap:6,padding:'0 14px',height:44,background:'none',border:'none',borderBottom:`2px solid ${tab===t.id?'var(--amber)':'transparent'}`,color:tab===t.id?'var(--amber)':'var(--text3)',fontSize:13,fontWeight:tab===t.id?700:400,cursor:'pointer',whiteSpace:'nowrap',transition:'all .2s',fontFamily:'inherit',marginBottom:-1 } },
+        h('span',null,t.icon),
+        h('span',null,t.label),
+        t.badge && h('span',{ style:{ background:tab===t.id?'var(--amber)':'var(--bg4)',color:tab===t.id?'#09090D':'var(--text3)',border:`1px solid ${tab===t.id?'transparent':'var(--border)'}`,borderRadius:10,padding:'1px 7px',fontSize:10,fontWeight:700 } },t.badge)
+      ))
+    ),
+    /* MAIN */
+    h('main',{ style:{ flex:1,padding:'24px',maxWidth:820,width:'100%',margin:'0 auto' } },
+      h('div',{ style:{ marginBottom:24 } },
+        h('h1',{ style:{ fontSize:22,fontWeight:800,color:'var(--text1)',margin:'0 0 5px',letterSpacing:'-0.04em' } },HEADERS[tab].title),
+        h('p', { style:{ fontSize:13,color:'var(--text3)',margin:0,lineHeight:1.5 } },HEADERS[tab].sub)
+      ),
+      (tab==='generator'||tab==='enhancer') && !apiKey && h(ApiKeyBanner,{ onSave:setApiKey }),
+      tab==='generator' && h(GeneratorTab,{ apiKey,onHistory,favs,onFav }),
+      tab==='enhancer'  && h(EnhancerTab, { apiKey,onHistory,favs,onFav }),
+      tab==='library'   && h(LibraryTab,  { favs,onFav }),
+      tab==='history'   && h(HistoryTab,  { history,favs,onFav,onClear:onClearHist }),
+      tab==='favorites' && h(FavoritesTab,{ favs,onFav }),
+      tab==='settings'  && h(SettingsTab, { apiKey,onSave:setApiKey })
+    ),
+    /* FOOTER */
+    h('footer',{ style:{ borderTop:'1px solid var(--border)',padding:'12px 24px',textAlign:'center',background:'var(--bg2)',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:8 } },
+      h('span',{ style:{ fontSize:11,color:'var(--text4)' } },`◈ PromptForge AI v${APP_VER} · Powered by OpenAI GPT-4o`),
+      h('span',{ style:{ fontSize:11,color:'var(--text4)' } },'⚡ Prompt Engineering Studio')
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script>
+</body>
+</html>

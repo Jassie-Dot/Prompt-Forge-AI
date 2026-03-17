@@ -1,0 +1,12 @@
+{
+  "name": "promptforge-ai",
+  "version": "1.0.0",
+  "description": "PromptForge AI — Professional Prompt Engineering Studio powered by OpenAI GPT-4o",
+  "scripts": {
+    "start": "cd server && node server.js",
+    "dev":   "cd server && npm install && npm run dev",
+    "setup": "cd server && npm install"
+  },
+  "engines": { "node": ">=18.0.0" },
+  "license": "MIT"
+}
